@@ -73,14 +73,29 @@ Policy load_policy(const std::string& path) {
 
 std::vector<float> run_layer(const Layer& layer, const std::vector<float>& x) {
     if (x.size() != layer.inputs) {
-        throw std::runtime_error("wrong numbers of inputs for this layer");
+        throw std::runtime_error("wrong number of inputs for this layer");
     }
 
+    const int lanes = 16;
     std::vector<float> out(layer.outputs);
+
     for (int row = 0; row < layer.outputs; row++) {
+        const float* weights = &layer.weights[row * layer.inputs];
+
+        float totals[lanes] = {};
+        int col = 0;
+    
+        for (; col + lanes <= layer.inputs; col += lanes) {
+            for (int k = 0; k < lanes; k++) {
+                totals[k] += weights[col + k] * x[col + k];
+            }
+        }
         float total = layer.biases[row];
-        for (int col = 0; col < layer.inputs; col++) {
-            total += layer.weights[row * layer.inputs + col] * x[col];
+        for (int k = 0; k < lanes; k++) {
+            total += totals[k];
+        }
+        for (; col < layer.inputs; col++) {
+            total += weights[col] * x[col];
         }
         out[row] = total;
     }
