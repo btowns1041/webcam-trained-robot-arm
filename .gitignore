@@ -7,3 +7,4 @@ data/
 frontview.png
 /*.png
 checkpoints/
+build/
