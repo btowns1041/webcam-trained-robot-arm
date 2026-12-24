@@ -5,6 +5,7 @@ import numpy as np
 import torch
 
 from demos.replay import make_env, show_frame
+from engine.bridge import CppPolicy
 from policy.dataset import OBS_KEYS
 from policy.model import load_checkpoint
 
@@ -52,10 +53,15 @@ def main():
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--first-seed", type=int, default=FIRST_SEED)
     parser.add_argument("--show", action="store_true", help="watch the policy in a window")
+    parser.add_argument("--engine", choices=["pytorch", "cpp"], default="pytorch", help="what runs the network")
     args = parser.parse_args()
 
     logging.getLogger("robosuite_logs").setLevel(logging.WARNING)   # hide a long line per world
     model, normalizer = load_checkpoint(args.checkpoint)
+    if args.engine == "cpp":
+        cpp_policy = CppPolicy()
+        model = lambda x: torch.from_numpy(cpp_policy(x.numpy()))
+        normalizer = lambda x: x             # the C++ engine does this step itself
 
     wins = 0
     for seed in range(args.first_seed, args.first_seed + args.episodes):
