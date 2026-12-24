@@ -70,3 +70,49 @@ Policy load_policy(const std::string& path) {
     }
     return policy;
 }
+
+std::vector<float> run_layer(const Layer& layer, const std::vector<float>& x) {
+    if (x.size() != layer.inputs) {
+        throw std::runtime_error("wrong numbers of inputs for this layer");
+    }
+
+    std::vector<float> out(layer.outputs);
+    for (int row = 0; row < layer.outputs; row++) {
+        float total = layer.biases[row];
+        for (int col = 0; col < layer.inputs; col++) {
+            total += layer.weights[row * layer.inputs + col] * x[col];
+        }
+        out[row] = total;
+    }
+    return out;
+}
+
+std::vector<float> normalize(const Policy& policy, const std::vector<float>& obs) {
+    if (obs.size() != policy.mean.size()) {
+        throw std::runtime_error("wrong number of observation numbers");
+    }
+
+    std::vector<float> x(obs.size());
+    for (int i = 0; i < obs.size(); i++) {
+        x[i] = (obs[i] - policy.mean[i]) / policy.std_dev[i];
+    }
+    return x;
+}
+
+void relu(std::vector<float>& x) {
+    for (float& value : x) {
+        if (value < 0.0f) {
+            value = 0.0f;
+        }
+    }
+}
+
+std::vector<float> run_policy(const Policy& policy, const std::vector<float>& obs) {
+    std::vector<float> x = normalize(policy, obs);
+    x = run_layer(policy.layers[0], x);
+    relu(x);
+    x = run_layer(policy.layers[1], x);
+    relu(x);
+    x = run_layer(policy.layers[2], x);
+    return x;
+}
