@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 
 #include "policy.h"
@@ -16,11 +18,31 @@ int main() {
     std::vector<float> all_answers = read_floats(file, count * 40);
     std::cout << "samples: " << count << "\n";
 
-    std::vector<float> obs(all_obs.begin(), all_obs.begin() + 11);
-    std::vector<float> out = run_policy(policy, obs);
+    const float tolerance = 0.00001f;
+    float biggest = 0.0f;
+    int wrong = 0;
 
-    for (int i = 0; i < 4; i++) {
-        std::cout << "C++ " << out[i] << "    PyTorch " << all_answers[i] << "\n";
+    for (int s = 0; s < count; s++) {
+        auto start = all_obs.begin() + s * 11;
+        std::vector<float> obs(start, start + 11);
+        std::vector<float> out = run_policy(policy, obs);
+     
+    
+        for (int i = 0; i < 40; i++) {
+            float difference = std::abs(out[i] - all_answers[s * 40 + i]);
+            biggest = std::max(biggest, difference);
+            if (!(difference <= tolerance)) {
+                wrong++;
+            }
+        }
     }
-    return 0;
+        std::cout << "biggest difference: " << biggest << "\n";
+    std::cout << "wrong answers: " << wrong << "\n";
+
+    if (count > 0 && wrong == 0) {
+        std::cout << "PASS\n";
+        return 0;
+    }
+    std::cout << "FAIL\n";
+    return 1;
 }
