@@ -12,16 +12,16 @@ FIRST_SEED = 1000     # none of the demos used seeds near here, so every cube po
 MAX_STEPS = 400       # 20 seconds at 20 Hz, then the try counts as a failure
 WARMUP_STEPS = 15     # open the gripper first, like the demos did before the clutch went on
 
-def choose_action(model, normalizer, obs):
-    """What the robot sees -> the 7 numbers env.step wants."""
+def choose_actions(model, normalizer, obs):
+    """What the robot sees -> its plan: one row of 7 numbers for each step ahead."""
     x = np.concatenate([obs[key] for key in OBS_KEYS]).astype(np.float32)
     with torch.no_grad():
-        out = model(torch.from_numpy(normalizer(x))).numpy()
+        out = model(torch.from_numpy(normalizer(x))).numpy().reshape(-1, 4)
 
-    action = np.zeros(7)                        # rotation (3:6) stays 0
-    action[:3] = np.clip(out[:3], -1, 1)
-    action[6] = 1.0 if out[3] > 0 else -1.0     # fully close or fully open
-    return action
+    actions = np.zeros((len(out), 7))                      # rotation (3:6) stays 0
+    actions[:, :3] = np.clip(out[:, :3], -1, 1)
+    actions[:, 6] = np.where(out[:, 3] > 0, 1.0, -1.0)     # fully close or fully open
+    return actions
 
 def run_episode(model, normalizer, seed, show=False, max_steps=MAX_STEPS):
     """Let the policy drive in one new world. Returns (success, steps used)."""
@@ -35,13 +35,16 @@ def run_episode(model, normalizer, seed, show=False, max_steps=MAX_STEPS):
     success = False
     steps = 0
     while steps < max_steps and not success:
-        obs, reward, done, info = env.step(choose_action(model, normalizer, obs))
-        steps += 1
-        success = bool(env._check_success())
-        if show:
-            show_frame(env)
+        for action in choose_actions(model, normalizer, obs):
+            obs, reward, done, info = env.step(action)
+            steps += 1
+            success = bool(env._check_success())
+            if show:
+                show_frame(env)
+            if success or steps == max_steps:
+                break
     env.close()
-    return success, steps
+    return success, steps    
 
 def main():
     parser = argparse.ArgumentParser(description="Measure how often a trained policy lifts the cube.")

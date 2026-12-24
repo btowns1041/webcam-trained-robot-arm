@@ -30,6 +30,11 @@ def load_demos(folder):
             demos.append(episode_pairs(ep))
     return demos
 
+def chunk_actions(actions, size):
+    """For every step, that step's action and the ones after it, size in total, in one row."""
+    padded = np.concatenate([actions, np.repeat(actions[-1:], size - 1, axis=0)])
+    return np.stack([padded[t:t + size].reshape(-1) for t in range(len(actions))])
+
 class Normalizer:
     """Shifts and scales each observation number so it has mean 0 and spread 1."""
 

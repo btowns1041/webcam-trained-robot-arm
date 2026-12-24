@@ -1,7 +1,7 @@
 import numpy as np
 
 from demos.episode import EpisodeRecorder
-from policy.dataset import Normalizer, load_demos
+from policy.dataset import Normalizer, chunk_actions, load_demos
 
 def fake_obs(t):
     """Made-up observations where every number is the step number t."""
@@ -43,3 +43,8 @@ def test_normalizer_round_trips_through_dict():
     copy = Normalizer.from_dict(norm.to_dict())
     x = np.random.rand(2, 3)
     assert np.allclose(norm(x), copy(x))
+
+def test_chunk_actions_looks_ahead_and_repeats_the_last():
+    actions = np.array([[1, 10], [2, 20], [3, 30]])
+    chunks = chunk_actions(actions, size=2)
+    assert chunks.tolist() == [[1, 10, 2, 20], [2, 20, 3, 30], [3, 30, 3, 30]]

@@ -2,7 +2,7 @@ import numpy as np
 import torch
 
 from policy.dataset import Normalizer
-from policy.evaluate import choose_action, run_episode
+from policy.evaluate import choose_actions, run_episode
 
 NO_SCALING = Normalizer(np.zeros(11), np.ones(11))
 
@@ -17,13 +17,16 @@ def fake_obs():
             "cube_pos": np.zeros(3), "gripper_to_cube_pos": np.zeros(3)}
 
 def test_action_is_clipped_and_rotation_is_zero():
-    action = choose_action(fake_model([0.5, -3.0, 2.0, 0.2]), NO_SCALING, fake_obs())
-    assert action.tolist() == [0.5, -1, 1, 0, 0, 0, 1]
+    actions = choose_actions(fake_model([0.5, -3.0, 2.0, 0.2]), NO_SCALING, fake_obs())
+    assert actions.tolist() == [[0.5, -1, 1, 0, 0, 0, 1]]
 
 
-def test_negative_gripper_output_opens():
-    action = choose_action(fake_model([0.0, 0.0, 0.0, -0.1]), NO_SCALING, fake_obs())
-    assert action[6] == -1
+def test_a_chunk_becomes_one_row_per_step():
+    two_steps = [0.1, 0.0, 0.0, 1.0,   0.2, 0.0, 0.0, -1.0]
+    actions = choose_actions(fake_model(two_steps), NO_SCALING, fake_obs())
+    assert actions.shape == (2, 7)
+    assert np.allclose(actions[:, 0], [0.1, 0.2])
+    assert actions[:, 6].tolist() == [1, -1]       # close first, then open
 
 def test_doing_nothing_fails_and_stops_at_the_limit():
     still = fake_model([0.0, 0.0, 0.0, -1.0])
