@@ -6,6 +6,7 @@ import torch
 
 from demos.replay import make_env, show_frame
 from engine.bridge import CppPolicy
+from engine.export import write_policy
 from policy.dataset import OBS_KEYS
 from policy.model import load_checkpoint
 
@@ -59,6 +60,7 @@ def main():
     logging.getLogger("robosuite_logs").setLevel(logging.WARNING)   # hide a long line per world
     model, normalizer = load_checkpoint(args.checkpoint)
     if args.engine == "cpp":
+        write_policy("checkpoints/policy.bin", model, normalizer)   # so C++ uses this checkpoint
         cpp_policy = CppPolicy()
         model = lambda x: torch.from_numpy(cpp_policy(x.numpy()))
         normalizer = lambda x: x             # the C++ engine does this step itself
