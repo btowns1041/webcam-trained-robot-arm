@@ -4,8 +4,7 @@ from torch import nn
 from policy.dataset import Normalizer
 
 class MLPPolicy(nn.Module):
-    """A small neural net: 11 observation numbers in, 4 action numbers out."""
-
+    """A small neural net: 11 observation numbers in, its next actions out, 4 numbers each."""
     def __init__(self, obs_dim, act_dim, hidden=256):
         super().__init__()
         self.net = nn.Sequential(

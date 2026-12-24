@@ -48,7 +48,7 @@ def run_episode(model, normalizer, seed, show=False, max_steps=MAX_STEPS):
 
 def main():
     parser = argparse.ArgumentParser(description="Measure how often a trained policy lifts the cube.")
-    parser.add_argument("checkpoint", nargs="?", default="checkpoints/bc_mlp.pt")
+    parser.add_argument("checkpoint", nargs="?", default="checkpoints/bc.pt")
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--first-seed", type=int, default=FIRST_SEED)
     parser.add_argument("--show", action="store_true", help="watch the policy in a window")

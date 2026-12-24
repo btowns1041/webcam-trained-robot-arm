@@ -10,7 +10,7 @@ from policy.dataset import Normalizer, chunk_actions, load_demos
 from policy.model import MLPPolicy, save_checkpoint
 
 def split_episodes(demos, val_count, seed):
-    #Shuffle whole episodes, then hold the last val_count back for checking
+    #Shuffle whole episodes, then hold the first val_count back for checking
     order = np.random.default_rng(seed).permutation(len(demos))
     train = [demos[i] for i in order[val_count:]]
     val = [demos[i] for i in order[:val_count]]
@@ -57,11 +57,11 @@ def train(train_demos, val_demos, epochs=200, batch_size=256, lr=1e-3, seed=0, l
 def main():
     parser = argparse.ArgumentParser(description="Train a behavior-cloning policy on the Lift demos.")
     parser.add_argument("--demos", default=DEMO_DIR, help="folder of episode .npz files")
-    parser.add_argument("--out", default="checkpoints/bc_mlp.pt", help="where to save the model")
-    parser.add_argument("--epochs", type=int, default=200)
+    parser.add_argument("--out", default="checkpoints/bc.pt", help="where to save the model")
+    parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--val-episodes", type=int, default=5)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--chunk", type=int, default=1, help="how many future actions to predict at once")
+    parser.add_argument("--chunk", type=int, default=10, help="how many future actions to predict at once")
     args = parser.parse_args()
 
     demos = load_demos(args.demos)
