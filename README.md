@@ -2,6 +2,10 @@
 
 Teach a simulated robot arm by hand through a webcam, then run the learned policy on my own C++ and Metal (GPU) inference engines.
 
+![The trained policy lifting the cube in two new worlds](results/policy_demo.gif)
+
+The trained policy lifting the cube by itself, at real speed. These are two successful tries from the test below, where it lifted the cube 65 times out of 100.
+
 ## Layout
 
 | Folder | Phase | What goes in it |
