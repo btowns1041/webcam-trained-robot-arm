@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <iostream>
 
 #include "policy.h"
@@ -14,10 +15,16 @@ extern "C" int engine_load(const char* path) {
     }
 }
 
-extern "C" void engine_run(const float* obs, float* out) {
-    std::vector<float> x(obs, obs + 11);
-    std::vector<float> answer = run_policy(loaded_policy, x);
-    for (int i = 0; i < 40; i++) {
-        out[i] = answer[i];
+extern "C" int engine_run_batch(const float* obs, int samples, float* out) {
+    try {
+        for (int s = 0; s < samples; s++) {
+            std::vector<float> x(obs + s * 11, obs + (s + 1) * 11);
+            std::vector<float> answer = run_policy(loaded_policy, x);
+            std::copy(answer.begin(), answer.end(), out + s * 40);
+        }
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << "\n";
+        return 1;
     }
 }

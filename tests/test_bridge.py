@@ -37,3 +37,14 @@ def test_bad_inputs_give_python_errors(library, tmp_path):
     policy = CppPolicy(tmp_path / "policy.bin", library)
     with pytest.raises(ValueError):
         policy(np.zeros(5, dtype=np.float32))
+
+
+def test_a_batch_gives_the_same_answers_as_one_at_a_time(library, tmp_path):
+    torch.manual_seed(0)
+    write_policy(tmp_path / "policy.bin", MLPPolicy(11, 40), Normalizer(np.zeros(11), np.ones(11)))
+    policy = CppPolicy(tmp_path / "policy.bin", library)
+
+    obs = np.random.default_rng(0).uniform(-1, 1, (5, 11)).astype(np.float32)
+    batch = policy(obs)
+    assert batch.shape == (5, 40)
+    assert np.array_equal(batch, np.stack([policy(row) for row in obs]))
