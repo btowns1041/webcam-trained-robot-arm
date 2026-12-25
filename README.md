@@ -2,9 +2,15 @@
 
 Teach a simulated robot arm by hand through a webcam, then run the learned policy on my own C++ and Metal (GPU) inference engines.
 
+**1. I teach it.** A webcam tracks my hand. The arm follows it, and pinching my fingers closes the gripper.
+
+![My hand on the webcam moving the simulated arm to pick up the cube](results/teaching_demo.gif)
+
+**2. It does it alone.** After learning from my recorded demos, the policy lifts the cube by itself.
+
 ![The trained policy lifting the cube in two new worlds](results/policy_demo.gif)
 
-The trained policy lifting the cube by itself, at real speed. These are two successful tries from the test below, where it lifted the cube 65 times out of 100.
+Both clips play at real speed. The second shows two successful tries from the test below, where the policy lifted the cube 65 times out of 100.
 
 ## Layout
 
