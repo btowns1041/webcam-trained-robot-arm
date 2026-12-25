@@ -1,4 +1,4 @@
-# arm-by-hand
+# Webcam-Trained Robot Arm
 
 Teach a simulated robot arm by hand through a webcam, then run the learned policy on my own C++ and Metal (GPU) inference engines.
 
