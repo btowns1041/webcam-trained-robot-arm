@@ -9,8 +9,42 @@
 struct Gpu {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
+    id<MTLComputePipelineState> normalize_job;
     id<MTLComputePipelineState> layer_job;
 };
+
+struct LayerInfo {
+    uint32_t inputs;
+    uint32_t outputs;
+    uint32_t use_relu;
+};
+
+struct GpuLayer {
+    LayerInfo info;
+    id<MTLBuffer> weights;
+    id<MTLBuffer> biases;
+};
+
+struct GpuPolicy {
+    Gpu gpu;
+    id<MTLBuffer> mean;
+    id<MTLBuffer> std_dev;
+    std::vector<GpuLayer> layers;
+};
+
+id<MTLComputePipelineState> make_job(id<MTLLibrary> library, NSString* name) {
+    id<MTLFunction> function = [library newFunctionWithName:name];
+    if (!function) {
+        throw std::runtime_error("a kernel is missing from engine/layer.metal");
+    }
+    NSError* error = nil;
+    id<MTLComputePipelineState> job = [library.device newComputePipelineStateWithFunction:function
+                                                                                    error:&error];
+    if (!job) {
+        throw std::runtime_error(error.localizedDescription.UTF8String);
+    }
+    return job;
+}
 
 Gpu start_gpu() {
     Gpu gpu;
@@ -33,14 +67,8 @@ Gpu start_gpu() {
         throw std::runtime_error(error.localizedDescription.UTF8String);
     }
 
-    id<MTLFunction> function = [library newFunctionWithName:@"run_layer"];
-    if (!function) {
-        throw std::runtime_error("no kernel named run_layer in engine/layer.metal");
-    }
-    gpu.layer_job = [gpu.device newComputePipelineStateWithFunction:function error:&error];
-    if (!gpu.layer_job) {
-        throw std::runtime_error(error.localizedDescription.UTF8String);
-    }
+    gpu.normalize_job = make_job(library, @"normalize_obs");
+    gpu.layer_job = make_job(library, @"run_layer");
     return gpu;
 }
 
@@ -50,37 +78,79 @@ id<MTLBuffer> make_buffer(const Gpu& gpu, const std::vector<float>& values) {
                                   options:MTLResourceStorageModeShared];
 }
 
-std::vector<float> run_layer_gpu(const Gpu& gpu, const Layer& layer, const std::vector<float>& x) {
-    if (x.size() != layer.inputs) {
-        throw std::runtime_error("wrong number of inputs for this layer");
+id<MTLBuffer> make_empty_buffer(const Gpu& gpu, size_t count) {
+    return [gpu.device newBufferWithLength:count * sizeof(float)
+                                   options:MTLResourceStorageModeShared];
+}
+
+GpuPolicy send_policy(const Gpu& gpu, const Policy& policy) {
+    GpuPolicy sent;
+    sent.gpu = gpu;
+    sent.mean = make_buffer(gpu, policy.mean);
+    sent.std_dev = make_buffer(gpu, policy.std_dev);
+
+    for (const Layer& layer : policy.layers) {
+        GpuLayer sent_layer;
+        sent_layer.info.inputs = layer.inputs;
+        sent_layer.info.outputs = layer.outputs;
+        sent_layer.info.use_relu = 1;
+        sent_layer.weights = make_buffer(gpu, layer.weights);
+        sent_layer.biases = make_buffer(gpu, layer.biases);
+        sent.layers.push_back(sent_layer);
     }
+    sent.layers.back().info.use_relu = 0;
+    return sent;
+}
 
-    id<MTLBuffer> weights = make_buffer(gpu, layer.weights);
-    id<MTLBuffer> biases = make_buffer(gpu, layer.biases);
-    id<MTLBuffer> x_box = make_buffer(gpu, x);
-    id<MTLBuffer> out_box = make_buffer(gpu, std::vector<float>(layer.outputs));
-    uint32_t inputs = layer.inputs;
-
-    id<MTLCommandBuffer> commands = [gpu.queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
-    [encoder setComputePipelineState:gpu.layer_job];
-    [encoder setBuffer:weights offset:0 atIndex:0];
-    [encoder setBuffer:biases offset:0 atIndex:1];
-    [encoder setBuffer:x_box offset:0 atIndex:2];
-    [encoder setBuffer:out_box offset:0 atIndex:3];
-    [encoder setBytes:&inputs length:sizeof(inputs) atIndex:4];
-
-    NSUInteger workers = layer.outputs;
-    NSUInteger team = std::min(workers, gpu.layer_job.maxTotalThreadsPerThreadgroup);
-    [encoder dispatchThreads:MTLSizeMake(workers, 1, 1)
+void start_workers(id<MTLComputeCommandEncoder> encoder, id<MTLComputePipelineState> job,
+                   NSUInteger width, NSUInteger samples) {
+    NSUInteger team = std::min(width, job.maxTotalThreadsPerThreadgroup);
+    [encoder dispatchThreads:MTLSizeMake(width, samples, 1)
        threadsPerThreadgroup:MTLSizeMake(team, 1, 1)];
-    [encoder endEncoding];
-    [commands commit];
-    [commands waitUntilCompleted];
-    if (commands.status != MTLCommandBufferStatusCompleted) {
-        throw std::runtime_error("the GPU could not finish the job");
-    }
+}
 
-    const float* results = static_cast<const float*>(out_box.contents);
-    return std::vector<float>(results, results + layer.outputs);
+std::vector<float> run_policy_gpu(const GpuPolicy& policy, const std::vector<float>& obs) {
+    const Gpu& gpu = policy.gpu;
+    uint32_t inputs = policy.layers[0].info.inputs;
+    if (obs.empty() || obs.size() % inputs != 0) {
+        throw std::runtime_error("wrong number of observation numbers");
+    }
+    size_t samples = obs.size() / inputs;
+
+    @autoreleasepool {
+        id<MTLCommandBuffer> commands = [gpu.queue commandBuffer];
+        id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+
+        id<MTLBuffer> x = make_buffer(gpu, obs);
+        id<MTLBuffer> out = make_empty_buffer(gpu, obs.size());
+        [encoder setComputePipelineState:gpu.normalize_job];
+        [encoder setBuffer:x offset:0 atIndex:0];
+        [encoder setBuffer:policy.mean offset:0 atIndex:1];
+        [encoder setBuffer:policy.std_dev offset:0 atIndex:2];
+        [encoder setBuffer:out offset:0 atIndex:3];
+        [encoder setBytes:&inputs length:sizeof(inputs) atIndex:4];
+        start_workers(encoder, gpu.normalize_job, inputs, samples);
+
+        [encoder setComputePipelineState:gpu.layer_job];
+        for (const GpuLayer& layer : policy.layers) {
+            x = out;
+            out = make_empty_buffer(gpu, samples * layer.info.outputs);
+            [encoder setBuffer:layer.weights offset:0 atIndex:0];
+            [encoder setBuffer:layer.biases offset:0 atIndex:1];
+            [encoder setBuffer:x offset:0 atIndex:2];
+            [encoder setBuffer:out offset:0 atIndex:3];
+            [encoder setBytes:&layer.info length:sizeof(layer.info) atIndex:4];
+            start_workers(encoder, gpu.layer_job, layer.info.outputs, samples);
+        }
+
+        [encoder endEncoding];
+        [commands commit];
+        [commands waitUntilCompleted];
+        if (commands.status != MTLCommandBufferStatusCompleted) {
+            throw std::runtime_error("the GPU could not finish the job");
+        }
+
+        const float* results = static_cast<const float*>(out.contents);
+        return std::vector<float>(results, results + samples * policy.layers.back().info.outputs);
+    }
 }
