@@ -62,7 +62,10 @@ Gpu start_gpu() {
         throw std::runtime_error("could not read engine/layer.metal");
     }
 
-    id<MTLLibrary> library = [gpu.device newLibraryWithSource:code options:nil error:&error];
+    // Exact math rules, so a broken input (nan) shows up in the answer like it does in C++.
+    MTLCompileOptions* options = [MTLCompileOptions new];
+    options.mathMode = MTLMathModeSafe;
+    id<MTLLibrary> library = [gpu.device newLibraryWithSource:code options:options error:&error];
     if (!library) {
         throw std::runtime_error(error.localizedDescription.UTF8String);
     }

@@ -34,8 +34,8 @@ kernel void run_layer(device const float* weights [[buffer(0)]],
     for (uint col = 0; col < info.inputs; col++) {
         total += my_weights[col] * my_x[col];
     }
-    if (info.use_relu) {
-        total = max(total, 0.0f);
+    if (info.use_relu && total < 0.0f) {
+        total = 0.0f;
     }
     out[sample * info.outputs + row] = total;
 }
