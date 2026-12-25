@@ -30,8 +30,15 @@ kernel void run_layer(device const float* weights [[buffer(0)]],
     device const float* my_weights = weights + row * info.inputs;
     device const float* my_x = x + sample * info.inputs;
 
-    float total = biases[row];
-    for (uint col = 0; col < info.inputs; col++) {
+    float4 totals = 0.0f;
+    uint col = 0;
+    for (; col + 4 <= info.inputs; col += 4) {
+        float4 w = float4(*(device const packed_float4*)(my_weights + col));
+        float4 v = float4(*(device const packed_float4*)(my_x + col));
+        totals += w * v;
+    }
+    float total = biases[row] + totals.x + totals.y + totals.z + totals.w;
+    for (; col < info.inputs; col++) {
         total += my_weights[col] * my_x[col];
     }
     if (info.use_relu && total < 0.0f) {
