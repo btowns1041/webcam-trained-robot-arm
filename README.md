@@ -1,6 +1,6 @@
 # arm-by-hand
 
-Teach a simulated robot arm by hand through a webcam, then run the learned policy on my own C++ inference engine.
+Teach a simulated robot arm by hand through a webcam, then run the learned policy on my own C++ and Metal (GPU) inference engines.
 
 ## Layout
 
@@ -51,4 +51,37 @@ clang++ -std=c++17 -O2 -shared engine/bridge.cpp -o build/libengine.dylib
 python -m engine.export
 python -m policy.evaluate --engine cpp --first-seed 4000 --episodes 100
 python -m results.speed
+```
+
+## Phase 5 results
+
+I wrote a second engine that runs the same policy on the Mac's GPU, using Metal. It can run many observations at once, called a batch.
+
+![Time for each engine at batch sizes from 1 to 4,096](results/batch_speed.png)
+
+Median time for the whole batch, in microseconds. The fastest in each row is in bold.
+
+| Batch size | My C++ engine (1 core) | My Metal engine | PyTorch, CPU | PyTorch, GPU |
+|---|---|---|---|---|
+| 1 | **6.8** | 211.8 | 14.5 | 429.8 |
+| 64 | 287.0 | 239.8 | **36.4** | 434.3 |
+| 512 | 2,519.4 | 380.1 | **199.8** | 488.5 |
+| 4,096 | 20,189.2 | 1,512.1 | 1,206.5 | **778.2** |
+
+- **Metal against my C++ engine:** Metal is faster from a batch of 64, and about 13 times faster at 4,096.
+- **Metal against PyTorch:** PyTorch on the CPU was faster at every size I tested. My engine beat PyTorch on the GPU up to a batch of 512.
+- **For driving the arm, C++ is still the best choice.** The arm needs one prediction at a time, and sending any work to the GPU and waiting for it takes about 200 us.
+- **Same answers:** across 1,000 demo observations, the biggest difference from PyTorch was 0.0000012. With Metal driving, the arm lifted the cube 66/100 times on seeds 4000-4099 (PyTorch 65, C++ 66).
+- **Speed:** multiplying four pairs of numbers at a time instead of one made Metal about twice as fast on large batches.
+- **How it was timed:** on a MacBook Pro M5 running on battery with some background activity, called from Python, normalization included, after warm-up runs. PyTorch on the CPU used 4 threads.
+
+These commands need macOS and the Phase 4 steps above:
+
+```
+clang++ -std=c++17 -O2 -fobjc-arc -shared engine/bridge_gpu.mm -framework Metal -framework Foundation -o build/libengine_gpu.dylib
+clang++ -std=c++17 -O2 -fobjc-arc engine/parity_gpu.mm -framework Metal -framework Foundation -o build/parity_gpu
+./build/parity_gpu
+python -m policy.evaluate --engine metal --first-seed 4000 --episodes 100
+python -m results.batch_speed
+python -m results.batch_chart
 ```
